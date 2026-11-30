@@ -1061,14 +1061,35 @@ _cc_session_mount() {
   printf '%s\n' "${mount}"
 }
 
-# Where an attach starts: the caller's own directory when it is inside the
-# mount (a worktree pane starts its agent in that worktree), else the mount root.
+# The writable host-path mounts of the shared session, one per line: those whose
+# guest path equals the Mac path, which excludes the home volume, /opt/cc-tools
+# and the read-only extras. A profile that mounts several repos
+# (CC_EXTRA_VOLUME_ARGS) lists them all, not just the one cc-up ran in.
+_cc_session_host_mounts() {
+  container inspect "${CC_SESSION_NAME}" \
+    | jq -er '.[0].configuration.mounts[] | select(.source == .destination and ((.options // []) | index("ro") | not)) | .destination' \
+    || {
+      echo "cc-container: cannot read the mounts of ${CC_SESSION_NAME} (container inspect or jq failed)" >&2
+      return 1
+    }
+}
+
+# Where an attach starts: the caller's own directory when it is inside any host
+# mount (a worktree pane starts its agent in that worktree, and a profile with
+# several repos starts in the one you are in), else the root cc-up ran in.
 _cc_attach_workdir() {
-  local mount; mount="$(_cc_session_mount)" || return 1
-  case "${PWD}/" in
-    "${mount}"/*) printf '%s\n' "${PWD}" ;;
-    *) printf '%s\n' "${mount}" ;;
-  esac
+  local mount mounts m
+  mount="$(_cc_session_mount)" || return 1
+  mounts="$(_cc_session_host_mounts)" || return 1
+  while IFS= read -r m; do
+    case "${PWD}/" in
+      "${m}"/*) printf '%s\n' "${PWD}"; return 0 ;;
+    esac
+  done <<EOF
+${mount}
+${mounts}
+EOF
+  printf '%s\n' "${mount}"
 }
 
 # A fresh ID that tags one attached session (see guest/cc-reap).
