@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`attach` starts in the repo you are in, in every mounted directory.** A
+  session whose profile mounts several repos (`CC_EXTRA_VOLUME_ARGS`, as the
+  train profile does) always opened in the directory `cc-up` ran in, because
+  only that one counted as "the mount". `cc-attach`, `codex-attach`,
+  `cc-attach-shell` and `cc-exec` now start in `$PWD` when it is inside any
+  writable host-path mount of the container (read-only extras do not count),
+  and still fall back to the `cc-up` directory otherwise. No rebuild or
+  recreate is needed: the mounts are read from the running container.
+
 - **The host proxy outlives whatever started it.** `cc-proxy-up` ran tinyproxy
   as a child of its caller, so when that caller went away the proxy died while
   the guests kept running. A launchd job that ran `cc-up` (a dock) took the
